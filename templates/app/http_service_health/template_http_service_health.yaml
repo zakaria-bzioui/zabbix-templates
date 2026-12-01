@@ -1,0 +1,79 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: 026fbed4c5f3469cae2befe4d20c32d6
+      name: Templates/Applications
+  templates:
+    - uuid: 82bd225f8a5b465c8c63465e3114c1bc
+      template: 'HTTP service health by HTTP agent'
+      name: 'HTTP service health by HTTP agent'
+      description: |
+        Checks an HTTP or HTTPS endpoint with an HTTP agent item.
+        Set the {$HC.URL} macro on the host. No agent is required on the target.
+      groups:
+        - name: Templates/Applications
+      items:
+        - uuid: 3b7aab3ff4e54c4996314513a37aac04
+          name: 'HTTP: response headers'
+          type: HTTP_AGENT
+          key: hc.headers
+          delay: '{$HC.INTERVAL}'
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          url: '{$HC.URL}'
+          timeout: '{$HC.TIMEOUT}'
+          follow_redirects: 'NO'
+          retrieve_mode: HEADERS
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 97070eec49164560a3a121ecf93a03b6
+          name: 'HTTP: status code'
+          type: DEPENDENT
+          key: hc.status_code
+          delay: '0'
+          history: 14d
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'HTTP\/[\d.]+\s+(\d{3})'
+                - \1
+          master_item:
+            key: hc.headers
+          tags:
+            - tag: component
+              value: http
+          triggers:
+            - uuid: f3d0807c23004b29940b97e573a20f96
+              expression: 'min(/HTTP service health by HTTP agent/hc.status_code,#{$HC.FAIL.COUNT})>={$HC.STATUS.MAX}'
+              name: 'HTTP: {$HC.URL} returns an error status ({ITEM.LASTVALUE1})'
+              priority: HIGH
+              description: 'The endpoint answered with a status code at or above {$HC.STATUS.MAX} on consecutive checks.'
+              tags:
+                - tag: scope
+                  value: availability
+            - uuid: b370b192f22942a7bf12a4b5aaab0eda
+              expression: 'nodata(/HTTP service health by HTTP agent/hc.headers,{$HC.NODATA})=1'
+              name: 'HTTP: {$HC.URL} is unreachable'
+              priority: HIGH
+              description: 'No response received within {$HC.NODATA}.'
+              tags:
+                - tag: scope
+                  value: availability
+      macros:
+        - macro: '{$HC.FAIL.COUNT}'
+          value: '3'
+          description: 'Consecutive failed checks before alerting'
+        - macro: '{$HC.INTERVAL}'
+          value: 1m
+        - macro: '{$HC.NODATA}'
+          value: 5m
+        - macro: '{$HC.STATUS.MAX}'
+          value: '400'
+          description: 'First status code treated as an error'
+        - macro: '{$HC.TIMEOUT}'
+          value: 10s
+        - macro: '{$HC.URL}'
+          value: 'https://localhost/'
+          description: 'URL to check'
