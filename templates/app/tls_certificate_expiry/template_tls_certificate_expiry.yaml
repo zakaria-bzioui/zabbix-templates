@@ -1,0 +1,80 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: bbbc721af8f2461b99bd1fa849f94d77
+      name: Templates/Applications
+  templates:
+    - uuid: 80e6f4de206a4a8baaf4ac0163c8ccaa
+      template: 'TLS certificate expiry by Zabbix agent 2'
+      name: 'TLS certificate expiry by Zabbix agent 2'
+      description: |
+        Reads the TLS certificate of a host and port with the web.certificate.get
+        item of Zabbix agent 2, then alerts before it expires.
+        Set {$CERT.HOST} and {$CERT.PORT} on the host.
+      groups:
+        - name: Templates/Applications
+      items:
+        - uuid: 78b2ab42f6c449329701d3268875ab16
+          name: 'TLS: certificate data'
+          key: 'web.certificate.get[{$CERT.HOST},{$CERT.PORT}]'
+          delay: 1h
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: f0e1afc2eccb401aa1331cd681770d3b
+          name: 'TLS: expiry timestamp'
+          type: DEPENDENT
+          key: cert.not_after
+          delay: '0'
+          history: 30d
+          units: unixtime
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.x509.not_after.timestamp
+          master_item:
+            key: 'web.certificate.get[{$CERT.HOST},{$CERT.PORT}]'
+          tags:
+            - tag: component
+              value: tls
+        - uuid: 645d75fea45f4efda63192b7fe2ef2eb
+          name: 'TLS: days until expiry'
+          type: CALCULATED
+          key: cert.days_left
+          delay: 1h
+          history: 30d
+          value_type: FLOAT
+          params: '(last(//cert.not_after)-now())/86400'
+          tags:
+            - tag: component
+              value: tls
+          triggers:
+            - uuid: 378c358005b84b7c83a553a8167ed4c9
+              expression: 'last(/TLS certificate expiry by Zabbix agent 2/cert.days_left)<{$CERT.EXPIRY.CRIT}'
+              name: 'TLS: certificate of {$CERT.HOST} expires in less than {$CERT.EXPIRY.CRIT} days'
+              priority: HIGH
+              tags:
+                - tag: scope
+                  value: security
+            - uuid: 9b50f82b25074a4c8a9e45be15ba4ba0
+              expression: 'last(/TLS certificate expiry by Zabbix agent 2/cert.days_left)<{$CERT.EXPIRY.WARN}'
+              name: 'TLS: certificate of {$CERT.HOST} expires in less than {$CERT.EXPIRY.WARN} days'
+              priority: WARNING
+              dependencies:
+                - name: 'TLS: certificate of {$CERT.HOST} expires in less than {$CERT.EXPIRY.CRIT} days'
+                  expression: 'last(/TLS certificate expiry by Zabbix agent 2/cert.days_left)<{$CERT.EXPIRY.CRIT}'
+              tags:
+                - tag: scope
+                  value: security
+      macros:
+        - macro: '{$CERT.EXPIRY.CRIT}'
+          value: '7'
+        - macro: '{$CERT.EXPIRY.WARN}'
+          value: '30'
+        - macro: '{$CERT.HOST}'
+          value: example.com
+        - macro: '{$CERT.PORT}'
+          value: '443'
